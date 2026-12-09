@@ -1,0 +1,18 @@
+services:
+  gateway:
+    build:
+      context: .
+    image: opencode-gateway-lab:local
+    network_mode: host
+    restart: unless-stopped
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      CONFIG_PATH: /var/lib/opencode2api/config.json
+      CONFIG_SEED_PATH: /run/config/seed.json
+    volumes:
+      - ./config.json:/run/config/seed.json:ro
+      - gateway-state:/var/lib/opencode2api
+
+volumes:
+  gateway-state:
