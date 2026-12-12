@@ -1,0 +1,53 @@
+services:
+  eni0:
+    image: opencode2api:v1.4.6-refresh-429-sse-1ccbf692
+    container_name: ofu-engine
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      CONFIG_PATH: /var/lib/opencode2api/config.json
+      STATE_DIR: /var/lib/opencode2api
+    volumes:
+      - primary:/var/lib/opencode2api
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:18080/healthz || exit 1']
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+  eni1:
+    image: opencode2api:v1.4.6-refresh-429-sse-1ccbf692
+    container_name: ofu-engine-2
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      CONFIG_PATH: /var/lib/opencode2api/config.json
+      STATE_DIR: /var/lib/opencode2api
+    volumes:
+      - /root/ofu-engine-2:/var/lib/opencode2api
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:18082/healthz || exit 1']
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+  eni2:
+    image: opencode2api:v1.4.6-refresh-429-sse-1ccbf692
+    container_name: ofu-engine-3
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      CONFIG_PATH: /var/lib/opencode2api/config.json
+      STATE_DIR: /var/lib/opencode2api
+    volumes:
+      - /root/ofu-engine-3:/var/lib/opencode2api
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1:18083/healthz || exit 1']
+      interval: 30s
+      timeout: 5s
+      start_period: 60s
+      retries: 3
+volumes:
+  primary:
+    external: true
+    name: stack_ofu-engine

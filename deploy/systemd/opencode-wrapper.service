@@ -1,0 +1,19 @@
+[Unit]
+Description=OpenCode Wrapper for Hermes
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/root/projects/opencode-wrapper
+Environment=PATH=/root/airdrop_farm_venv/bin:/root/.opencode/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+Environment=HOME=/root
+Environment=OPENCODE_FIXED_PASSWORD=<set-me>
+ExecStart=/root/airdrop_farm_venv/bin/python main.py
+Restart=always
+RestartSec=10
+StandardOutput=append:/tmp/opencode-wrapper.log
+StandardError=append:/tmp/opencode-wrapper.log
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,84 @@
+{
+  "rotation": {
+    "sota": {
+      "alias": "sota",
+      "order": [
+        "deepseek-v4.1-flash",
+        "glm-5.3",
+        "grok-4.6",
+        "kimi-k3",
+        "qwen3.8-max"
+      ]
+    },
+    "sweet": {
+      "alias": "sweet",
+      "order": null
+    },
+    "first_output_seconds": 30
+  },
+  "listen": "127.0.0.1:18080",
+  "server_keys": [
+    "<local-api-key>"
+  ],
+  "server_key_metadata": {},
+  "zen_keys": [],
+  "go_keys": [],
+  "anonymous": true,
+  "keys_direct": true,
+  "warp": {
+    "enabled": true,
+    "proxy_fallback": false,
+    "pool_size": 10,
+    "stack": "ipv6",
+    "source_ipv6": "fd00:1234:5678:9abc::/80"
+  },
+  "proxies": [],
+  "proxyfile": "",
+  "upstream": {
+    "zen": "https://opencode.ai/zen",
+    "go": "https://opencode.ai/zen/go",
+    "anonymous": "https://opencode.ai/inference",
+    "prompt_environment": {}
+  },
+  "retry": {
+    "max_attempts": 8,
+    "timeout_seconds": 120,
+    "stream_resume_enabled": false,
+    "stream_resume_max_attempts": 1,
+    "stream_resume_timeout": 60
+  },
+  "models": {
+    "refresh_seconds": 300,
+    "protocols": {},
+    "aliases": {},
+    "strip_free_suffix": false,
+    "free_only": true,
+    "active_probes": false
+  },
+  "performance": {
+    "max_idle_conns": 256,
+    "max_idle_conns_per_host": 64,
+    "max_conns_per_host": 0,
+    "idle_conn_timeout_seconds": 60,
+    "connect_timeout_seconds": 10,
+    "failure_cooldown_seconds": 60,
+    "attempt_timeout_seconds": 0,
+    "first_event_timeout_seconds": 0,
+    "max_anonymous_exits": 0,
+    "free_tier_block_seconds": 900
+  },
+  "logging": {
+    "level": "info",
+    "ring_size": 1000,
+    "file_path": "",
+    "dump_request_bodies": false
+  },
+  "webui": {
+    "enabled": true,
+    "listen": "0.0.0.0:8081",
+    "username": "admin",
+    "password": "<change-me>",
+    "session_ttl_minutes": 720
+  },
+  "prefer": "zen"
+}

@@ -1,0 +1,14 @@
+[Unit]
+Description=OpenCode three-ENI API load balancer
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=notify
+ExecStartPre=/usr/sbin/haproxy -c -f /root/opencode-unlimited-proxy/stack/haproxy-three-eni.cfg
+ExecStart=/usr/sbin/haproxy -Ws -f /root/opencode-unlimited-proxy/stack/haproxy-three-eni.cfg
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target
