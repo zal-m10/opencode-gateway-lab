@@ -198,14 +198,6 @@ func (g *Gateway) doWARPAttempt(ctx context.Context, req *http.Request, baseURL,
 		if resp.StatusCode == http.StatusTooManyRequests {
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 		}
-		// Rotate project ID and session ID on every retry to refresh the
-		// quota bucket. The free tier ledges quota per (project_id, egress)
-		// pair; rotating each attempt prevents a single project from filling
-		// its bucket and hitting 429.
-		ids.Project = identity.RandomProjectID()
-		ids.Session = identity.CanonicalSessionID(identity.RandomID("ses", 16))
-		ids.ChildSession = ids.Session
-		g.logger.Debug("rotating project+session on retry for fresh quota bucket", "request_id", ids.Request, "new_project", ids.Project[:8]+"…", "new_session", ids.Session[:10]+"…")
 		g.warp.ReportWithRetryAfter(lease, resp.StatusCode, body, retryAfter)
 	}
 	resp.Body = &warpBody{ReadCloser: resp.Body, lease: owned, diagnostic: diagnostic}
@@ -341,6 +333,13 @@ func (g *Gateway) doWarpAnonymousUpstream(ctx context.Context, route models.Rout
 			}
 			if status == http.StatusTooManyRequests {
 				triedEgresses[strings.TrimPrefix(egress, "warp:")] = true
+				// Rotate project + session IDs on a 429 so the next attempt lands
+				// on a fresh free-tier quota bucket instead of re-hitting the
+				// same bucket attached to this (project_id, egress) pair.
+				ids.Project = identity.RandomProjectID()
+				ids.Session = identity.CanonicalSessionID(identity.RandomID("ses", 16))
+				ids.ChildSession = ids.Session
+				g.logger.Debug("429 on WARP exit; rotating project+session for next attempt", "component", "upstream", "event", "warp_429_rotate_ids", "request_id", ids.Request, "attempt", attempts, "egress", egress, "new_project", ids.Project[:8]+"…", "new_session", ids.Session[:10]+"…")
 				if !g.warp.HasUntriedActive(triedEgresses) {
 					g.logger.Warn("all active WARP exits exhausted or cooling down; stopping retries", "component", "upstream", "event", "warp_429_exhausted", "request_id", ids.Request, "attempt", attempts)
 					break
