@@ -2,7 +2,9 @@ package gateway
 
 import (
 	"bytes"
+	"compress/gzip"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -1362,7 +1364,9 @@ func (g *Gateway) recordUpstreamAttempt(ctx context.Context, route models.Route,
 // endpoints on a v2 lane gain beta=true, matching the 2.x client; the 1.x lane
 // keeps its shape. key is sent as x-api-key (with anthropic-version) on the
 // Anthropic protocol and as a Bearer token on every other one; the anonymous
-// lane passes anonymousZenKey.
+// lane passes anonymousZenKey. On the /inference origin (where the 2.0.20 app
+// posts) the JSON body is gzip-compressed and Content-Encoding: gzip is set,
+// matching the app's wire.
 func upstreamRequest(ctx context.Context, baseURL string, protocol wire.Protocol, body []byte, ids identity.RequestIDs, key string) (*http.Request, error) {
 	endpoint := strings.TrimRight(baseURL, "/") + wire.Path(protocol)
 	if !models.IsV1Upstream(baseURL) {
@@ -1371,11 +1375,26 @@ func upstreamRequest(ctx context.Context, baseURL string, protocol wire.Protocol
 	if protocol == wire.Anthropic && !models.IsV1Upstream(baseURL) {
 		endpoint = withAnthropicBeta(endpoint)
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
+	send := body
+	gzipped := false
+	if !models.IsV1Upstream(baseURL) && isInferenceOrigin(baseURL) {
+		var buf bytes.Buffer
+		zw := gzip.NewWriter(&buf)
+		if _, err := zw.Write(body); err == nil {
+			if err := zw.Close(); err == nil {
+				send = buf.Bytes()
+				gzipped = true
+			}
+		}
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(send))
 	if err != nil {
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	if gzipped {
+		req.Header.Set("Content-Encoding", "gzip")
+	}
 	if models.IsV1Upstream(baseURL) {
 		setV1Headers(req.Header, protocol, body, ids)
 	} else {
@@ -1393,15 +1412,33 @@ func upstreamRequest(ctx context.Context, baseURL string, protocol wire.Protocol
 	return req, nil
 }
 
+// isInferenceOrigin reports whether baseURL is the /inference gateway origin,
+// where the 2.0.20 app posts flat with a gzip body. Custom bases and /zen/go
+// keep the plain wire.
+func isInferenceOrigin(baseURL string) bool {
+	parsed, err := url.Parse(baseURL)
+	if err != nil {
+		return false
+	}
+	return strings.HasSuffix(strings.TrimRight(parsed.Path, "/"), "/inference")
+}
+
 // v2EndpointPath returns the route a 2.1 client posts to on a v2 origin. The
 // 2.1 client groups /inference routes by provider family, so the family
-// segment sits between the origin and the protocol path (a 2.0.32 client
-// posted the protocol path directly, and that route still answers). Origins
-// that are not the /inference gateway — a custom base, or /zen/go — keep the
-// flat route, because the family grouping is specific to /inference.
+// segment sits between the origin and the protocol path. The app's bundled
+// engine is 2.0.20, which posts the protocol path directly (a 2.0.32 client
+// posted it flat and that route still answers) — we mirror 2.0.20 so the wire
+// matches the app. Origins that are not the /inference gateway — a custom
+// base, or /zen/go — keep the flat route, because the family grouping is
+// specific to /inference.
 func v2EndpointPath(baseURL string, protocol wire.Protocol) string {
 	parsed, err := url.Parse(baseURL)
 	if err != nil || !strings.HasSuffix(strings.TrimRight(parsed.Path, "/"), "/inference") {
+		return wire.Path(protocol)
+	}
+	// 2.0.x mirrors flat: no /openai family segment. The app's bundled engine
+	// is 2.0.20 (see httpx.V2ClientVersion), which posts flat.
+	if httpx.V2ClientVersion() == "2.0.20" {
 		return wire.Path(protocol)
 	}
 	family := "openai"
@@ -1459,15 +1496,34 @@ func setV1Headers(header http.Header, protocol wire.Protocol, body []byte, ids i
 	}
 }
 
+// newTraceHeaders renders the W3C traceparent and B3 single-header pair the
+// 2.x CLI sends on every request: an 32-hex trace id, a 16-hex span id, and
+// the W3C flags. Same ids inside both headers so upstream sees one trace.
+func newTraceHeaders() (traceparent string, b3 string) {
+	var tb [16]byte
+	if _, err := rand.Read(tb[:]); err != nil {
+		trace := strings.Repeat("0", 32)
+		span := strings.Repeat("0", 16)
+		return "00-" + trace + "-" + span + "-01", trace + "-" + span + "-1-" + span
+	}
+	var sb [8]byte
+	if _, err := rand.Read(sb[:]); err != nil {
+		sb = [8]byte{}
+	}
+	trace := hex.EncodeToString(tb[:])
+	span := hex.EncodeToString(sb[:])
+	return "00-" + trace + "-" + span + "-01", trace + "-" + span + "-1-" + span
+}
+
 // setV2Headers renders the OpenCode 2.x CLI header set the v2 gates
 // fingerprint: the "opencode/<channel>/<version>/cli" User-Agent, the
 // client's child session as x-opencode-session-id, the conversation affinity
 // (the canonical parent when one is present) as x-opencode-session,
-// x-session-affinity and X-Session-Id, and a bare 40-character hex
-// x-opencode-project. The v2 gate rejects x-opencode-request and canonical
-// prj_* project ids with 403 FreeTierError, so neither is sent. Anthropic
-// requests carry a fixed anthropic-beta set; upstreamRequest adds
-// anthropic-version and the beta query.
+// x-session-affinity and X-Session-Id, a bare 40-character hex
+// x-opencode-project, and the W3C/B3 trace headers. The v2 gate rejects
+// x-opencode-request and canonical prj_* project ids with 403 FreeTierError,
+// so neither is sent. Anthropic requests carry a fixed anthropic-beta set;
+// upstreamRequest adds anthropic-version and the beta query.
 func setV2Headers(header http.Header, protocol wire.Protocol, ids identity.RequestIDs) {
 	header.Set("x-opencode-client", "cli")
 	rootSession := ids.Session
@@ -1487,6 +1543,9 @@ func setV2Headers(header http.Header, protocol wire.Protocol, ids identity.Reque
 	header.Set("x-opencode-session-id", childSession)
 	header.Set("User-Agent", httpx.V2UserAgent())
 	header.Set("x-opencode-project", projectID(ids.Project))
+	traceparent, b3 := newTraceHeaders()
+	header.Set("traceparent", traceparent)
+	header.Set("b3", b3)
 	if protocol == wire.Anthropic {
 		header.Set("anthropic-beta", "interleaved-thinking-2025-05-14")
 	}

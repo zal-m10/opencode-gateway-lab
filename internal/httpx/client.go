@@ -3,8 +3,10 @@ package httpx
 // v2ClientVersion is the OpenCode 2.x CLI release the gateway claims to be on
 // the v2 lanes (/inference and /zen/go). Upstream accepts a range of releases
 // (the version number itself is not validated), so this only needs bumping
-// when it starts rejecting older ones.
-const v2ClientVersion = "2.1.1"
+// when it starts rejecting older ones. Set to the app's bundled engine
+// (2.0.20) so the wire matches the Android build the user reverse-engineered
+// instead of the 2.1.x default.
+const v2ClientVersion = "2.0.20"
 
 // v1ClientVersion is the OpenCode 1.x release the gateway claims to be on the
 // v1 lane (/zen), and v1BunVersion is the Bun runtime that release ships with.
@@ -26,6 +28,13 @@ const (
 	// V1AnthropicSDK is bundled by @ai-sdk/anthropic (messages).
 	V1AnthropicSDK = "4.0.46"
 )
+
+// V2ClientVersion exposes the claimed v2 client version so the gateway can
+// branch wire shape (e.g. flat vs family /inference route) on the release it
+// is claiming to be.
+func V2ClientVersion() string {
+	return v2ClientVersion
+}
 
 // V2UserAgent reports the gateway as an OpenCode 2.x CLI using the shape the
 // v2 gate expects: "opencode/<channel>/<version>/<name>".
