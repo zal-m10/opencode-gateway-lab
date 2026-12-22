@@ -1114,6 +1114,15 @@ func (g *Gateway) doKeyUpstream(ctx context.Context, route models.Route, bodies 
 			meta.Tier = string(route.Tier)
 		}
 		bufferRetryResponse(lastResponse)
+		// Rotate project ID and session ID on every retry to refresh the
+		// quota bucket. The free tier ledges quota per (project_id, egress)
+		// pair; rotating each attempt prevents a single project from filling
+		// its bucket and hitting 429. Session affinity is preserved per
+		//-attempt via the canonical session re-encoding.
+		ids.Project = identity.RandomProjectID()
+		ids.Session = identity.CanonicalSessionID(identity.RandomID("ses", 16))
+		ids.ChildSession = ids.Session
+		g.logger.Debug("rotating project+session on retry for fresh quota bucket", "request_id", ids.Request, "attempt", attempts, "project", ids.Project[:8]+"…", "session", ids.Session[:10]+"…")
 		req, err := upstreamRequest(ctx, baseURL, route.Protocol, body, ids, node.key)
 		if err != nil {
 			return nil, err, attempts

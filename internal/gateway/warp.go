@@ -198,6 +198,14 @@ func (g *Gateway) doWARPAttempt(ctx context.Context, req *http.Request, baseURL,
 		if resp.StatusCode == http.StatusTooManyRequests {
 			retryAfter = parseRetryAfter(resp.Header.Get("Retry-After"))
 		}
+		// Rotate project ID and session ID on every retry to refresh the
+		// quota bucket. The free tier ledges quota per (project_id, egress)
+		// pair; rotating each attempt prevents a single project from filling
+		// its bucket and hitting 429.
+		ids.Project = identity.RandomProjectID()
+		ids.Session = identity.CanonicalSessionID(identity.RandomID("ses", 16))
+		ids.ChildSession = ids.Session
+		g.logger.Debug("rotating project+session on retry for fresh quota bucket", "request_id", ids.Request, "new_project", ids.Project[:8]+"…", "new_session", ids.Session[:10]+"…")
 		g.warp.ReportWithRetryAfter(lease, resp.StatusCode, body, retryAfter)
 	}
 	resp.Body = &warpBody{ReadCloser: resp.Body, lease: owned, diagnostic: diagnostic}
